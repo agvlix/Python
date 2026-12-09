@@ -8,6 +8,7 @@ if str(ROOT_DIR) not in sys.path:
 import streamlit as st
 
 from deck import SPHERES
+from printer import Printer
 from storage import (
     build_stats_text,
     create_spread_record,
@@ -152,12 +153,45 @@ def page_stats() -> None:
     st.code(build_stats_text(records), language="text")
 
 
+def page_export_pdf() -> None:
+    st.header("Експорт у PDF")
+    records = load_data()
+
+    filename = st.text_input("Назва PDF-файлу", value="records_report.pdf", key="pdf_filename")
+    qr_text = st.text_input(
+        "Текст для QR-коду (необов'язково)",
+        placeholder="Наприклад: посилання або примітка до звіту",
+        key="pdf_qr_text",
+    )
+
+    if st.button("Сформувати PDF", type="primary", key="btn_make_pdf"):
+        try:
+            pdf_path = Printer().generate_pdf(
+                records=records,
+                filename=filename,
+                qr_text=qr_text.strip() or None,
+            )
+        except Exception as err:
+            st.error(f"Помилка створення PDF: {err}")
+        else:
+            st.success(f"PDF успішно збережено: `{pdf_path}`")
+            with open(pdf_path, "rb") as f:
+                st.download_button(
+                    label="Завантажити PDF-файл",
+                    data=f.read(),
+                    file_name=pdf_path.name,
+                    mime="application/pdf",
+                    key="btn_download_pdf",
+                )
+
+
 def main() -> None:
     st.set_page_config(page_title="Розклади та записи", layout="wide")
     pages = [
         st.Page(page_spreads, title="Розклади і карта дня", icon="🃏", default=True),
         st.Page(page_archive, title="Архів і керування", icon="🗂️"),
         st.Page(page_stats, title="Статистика", icon="📊"),
+        st.Page(page_export_pdf, title="Експорт у PDF", icon="📄"),
     ]
     st.navigation(pages).run()
 

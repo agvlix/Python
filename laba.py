@@ -3,6 +3,7 @@ import sys
 import FreeSimpleGUI as sg
 from cli import run_cli
 from deck import SPHERES
+from printer import Printer
 from storage import (
     build_stats_text,
     create_spread_record,
@@ -55,6 +56,7 @@ def run_gui() -> None:
             sg.Button("Деталі вибраного", key="-DETAILS-"),
             sg.Button("Видалити вибране", key="-DELETE-", button_color=("white", "#c53030")),
             sg.Button("Статистика", key="-STATS-"),
+            sg.Button("Експорт у PDF", key="-PRINT-", button_color=("white", "#6b46c1")),
             sg.Push(),
             sg.Button("Вихід", key="-EXIT-"),
         ],
@@ -165,6 +167,16 @@ def run_gui() -> None:
             window["-STATUS-"].update("Оновлено статистику.")
             sg.popup_scrolled(stats_text, title="Статистика випадінь", size=(55, 18))
 
+        elif event == "-PRINT-":
+            try:
+                saved_pdf = Printer().generate_pdf(displayed_records)
+            except Exception as err:
+                sg.popup_error(str(err), title="Помилка PDF")
+                window["-STATUS-"].update(f"Помилка PDF: {err}")
+            else:
+                window["-STATUS-"].update(f"PDF збережено: {saved_pdf}")
+                sg.popup_ok(f"Файл створено:\n{saved_pdf}", title="Експорт у PDF")
+
     window.close()
 
 
@@ -190,6 +202,10 @@ def parse_args() -> argparse.Namespace:
     p_del.add_argument("--id", type=int, help="ID запису")
 
     subparsers.add_parser("stats", help="Показати статистику")
+
+    p_print = subparsers.add_parser("print", help="Експортувати записи у PDF")
+    p_print.add_argument("-o", "--output", default="records_report.pdf", help="Назва PDF-файлу")
+    p_print.add_argument("--qr", default=None, help="Текст для QR-коду")
 
     return parser.parse_args()
 

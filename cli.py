@@ -1,5 +1,7 @@
 import argparse
-from deck import SPHERES
+from typing import Optional
+
+from printer import Printer
 from storage import (
     build_stats_text,
     create_spread_record,
@@ -9,134 +11,121 @@ from storage import (
     search_records_data,
 )
 
+try:
+    import click
+except ImportError:
+    click = None
 
-def _choose_sphere_interactive() -> str:
-    print("Оберіть сферу:")
-    for idx, s in enumerate(SPHERES, start=1):
-        print(f"  {idx}. {s}")
-    raw = input(f"Номер сфери [1-{len(SPHERES)}, Enter = Загальне]: ").strip()
-    if raw.isdigit():
-        num = int(raw)
-        if 1 <= num <= len(SPHERES):
-            return SPHERES[num - 1]
-    return "Загальне"
+try:
+    import typer
+except ImportError:
+    typer = None
 
 
-def run_cli(args: argparse.Namespace) -> int:
-    cmd = args.command
-    sphere = getattr(args, "sphere", "Загальне") or "Загальне"
+def run_print_action(filename: str = "records_report.pdf", qr_text: str | None = None) -> str:
+    printer = Printer()
+    saved_path = printer.generate_pdf(load_data(), filename=filename, qr_text=qr_text)
+    return str(saved_path)
 
-    if cmd == "add":
-        ok, msg, rec = create_spread_record(args.question or "", sphere=sphere)
-        if not ok or rec is None:
-            print(f"[!] Помилка: {msg}")
-            return 1
-        print("\nНовий розклад створено:")
-        print(f"  #{rec['id']} [{rec['sphere']}] Питання: {rec['question']}")
-        print(f"  Карта: {rec['card']}")
-        print(f"  Трактовка ({rec['sphere']}): {rec['sphere_meaning']}")
-        print(f"  Загальне: {rec['meaning']}\n")
-        return 0
 
-    if cmd == "daily":
-        rec = draw_daily_record(sphere=sphere)
-        print("\nКарта дня:")
-        print(f"  #{rec['id']} [{rec['sphere']}] Аркан: {rec['card']}")
-        print(f"  Трактовка ({rec['sphere']}): {rec['sphere_meaning']}")
-        print(f"  Загальне: {rec['meaning']}\n")
-        return 0
-
-    if cmd == "list":
-        records = load_data()
-        if not records:
-            print("\n[!] Архів поки що порожній.\n")
-            return 0
-        print("\nАРХІВ ЗАПИСІВ")
-        for r in records:
-            sp = r.get("sphere", "Загальне")
-            tr = r.get("sphere_meaning") or r.get("meaning", "")
-            print(f"#{r['id']} [{r['type']} | {sp}] Питання: {r['question']}")
-            print(f"   -> Карта: {r['card']} — {tr}")
-        print("-" * 45 + "\n")
-        return 0
-
-    if cmd == "search":
-        ok, err, found = search_records_data(args.query or "")
-        if not ok:
-            print(f"[!] Помилка: {err}")
-            return 1
-        if not found:
-            print(f"\n[!] За запитом '{args.query}' нічого не знайдено.\n")
-            return 0
-        print(f"\nРЕЗУЛЬТАТИ ПОШУКУ ('{args.query}')")
-        for r in found:
-            sp = r.get("sphere", "Загальне")
-            tr = r.get("sphere_meaning") or r.get("meaning", "")
-            print(f"#{r['id']} [{sp}] Питання: {r['question']} | Карта: {r['card']} — {tr}")
-        print("-" * 45 + "\n")
-        return 0
-
-    if cmd == "delete":
-        if args.id is None:
-            print("[!] Помилка: вкажіть --id запису для видалення.")
-            return 1
-        if delete_record_by_id(args.id):
-            print(f"[OK] Запис #{args.id} видалено.")
-            return 0
-        print(f"[!] Запис з ID #{args.id} не знайдено.")
-        return 1
-
-    if cmd == "stats":
-        print("\nСТАТИСТИКА")
-        print(build_stats_text(load_data()))
-        print()
-        return 0
-
+def run_repl() -> int:
     while True:
-        print("\nМеню (CLI):")
-        print("  1. Створити новий розклад")
-        print("  2. Карта дня")
-        print("  3. Показати всі записи")
-        print("  4. Пошук за запитом, сферою або картою")
-        print("  5. Статистика випадінь")
-        print("  6. Вийти")
-        choice = input("\nОберіть дію (1-6): ").strip()
+        print("\nМеню (REPL):")
+        print("  1 / add    - Створити новий розклад")
+        print("  2 / daily  - Карта дня")
+        print("  3 / list   - Показати всі записи")
+        print("  4 / search - Пошук")
+        print("  5 / stats  - Статистика")
+        print("  6 / print  - Експортувати записи у PDF")
+        print("  7 / exit   - Вийти")
+        choice = input("\nОберіть команду: ").strip().lower()
 
-        if choice == "1":
+        if choice in ("1", "add"):
             q = input("Введіть своє питання: ")
-            sp = _choose_sphere_interactive()
-            ok, msg, rec = create_spread_record(q, sphere=sp)
+            ok, msg, rec = create_spread_record(q)
             if not ok or rec is None:
-                print(f"\n[!] Помилка: {msg}\n")
+                print(f"[!] Помилка: {msg}")
             else:
-                print(f"\nКарта: {rec['card']} [{rec['sphere']}]")
-                print(f"Трактовка: {rec['sphere_meaning']}\n")
-        elif choice == "2":
-            sp = _choose_sphere_interactive()
-            rec = draw_daily_record(sphere=sp)
-            print(f"\nКарта дня: {rec['card']} [{rec['sphere']}]")
-            print(f"Трактовка: {rec['sphere_meaning']}\n")
-        elif choice == "3":
+                print(f"Карта: {rec['card']} — {rec['sphere_meaning']}")
+        elif choice in ("2", "daily"):
+            rec = draw_daily_record()
+            print(f"Карта дня: {rec['card']} — {rec['sphere_meaning']}")
+        elif choice in ("3", "list"):
             records = load_data()
             if not records:
-                print("\n[!] Архів порожній.\n")
-            else:
-                for r in records:
-                    print(f"#{r['id']} [{r.get('sphere', 'Загальне')}] {r['question']} -> {r['card']}")
-        elif choice == "4":
+                print("[!] Записів немає.")
+            for r in records:
+                status = r.get("status") or ("Виконано" if r.get("done") else "Активний")
+                print(f"#{r['id']} [{status}] {r['card']} — {r['question']}")
+        elif choice in ("4", "search"):
             q = input("Ключове слово: ")
             ok, err, found = search_records_data(q)
             if not ok:
-                print(f"\n[!] Помилка: {err}\n")
+                print(f"[!] Помилка: {err}")
             elif not found:
-                print("\n[!] Нічого не знайдено.\n")
+                print("[!] Нічого не знайдено.")
             else:
                 for r in found:
-                    print(f"#{r['id']} [{r['card']}] {r['question']} — {r.get('sphere_meaning') or r['meaning']}")
-        elif choice == "5":
-            print("\n" + build_stats_text(load_data()) + "\n")
-        elif choice == "6" or choice.lower() == "exit":
+                    print(f"#{r['id']} {r['card']} — {r['question']}")
+        elif choice in ("5", "stats"):
+            print("\n" + build_stats_text(load_data()))
+        elif choice in ("6", "print"):
+            fname = input("Назва PDF-файлу [records_report.pdf]: ").strip() or "records_report.pdf"
+            path = run_print_action(filename=fname)
+            print(f"[OK] PDF збережено: {path}")
+        elif choice in ("7", "exit", "quit"):
             break
         else:
-            print("\n[!] Введіть число від 1 до 6.\n")
+            print("[!] Невідома команда.")
     return 0
+
+
+def run_cli(args: argparse.Namespace) -> int:
+    cmd = getattr(args, "command", None)
+    if cmd == "print":
+        path = run_print_action(
+            filename=getattr(args, "output", "records_report.pdf"),
+            qr_text=getattr(args, "qr", None),
+        )
+        print(f"[OK] PDF збережено: {path}")
+        return 0
+    if cmd == "delete" and getattr(args, "id", None) is not None:
+        if delete_record_by_id(args.id):
+            print(f"[OK] Запис #{args.id} видалено.")
+            return 0
+        print(f"[!] Запис #{args.id} не знайдено.")
+        return 1
+    return run_repl()
+
+
+if click is not None:
+    @click.group(name="click-app")
+    def click_cli() -> None:
+        """CLI на Click."""
+
+    @click_cli.command(name="print")
+    @click.option("--output", "-o", default="records_report.pdf", show_default=True, help="Назва PDF-файлу")
+    @click.option("--qr", default=None, help="Текст для QR-коду")
+    def click_print(output: str, qr: str | None) -> None:
+        path = run_print_action(filename=output, qr_text=qr)
+        click.echo(f"[OK] PDF збережено: {path}")
+else:
+    click_cli = None
+
+
+if typer is not None:
+    typer_cli = typer.Typer(help="CLI на Typer.")
+
+    @typer_cli.command(name="print")
+    def typer_print(
+        output: str = typer.Option("records_report.pdf", "--output", "-o", help="Назва PDF-файлу"),
+        qr: Optional[str] = typer.Option(None, "--qr", help="Текст для QR-коду"),
+    ) -> None:
+        path = run_print_action(filename=output, qr_text=qr)
+        typer.echo(f"[OK] PDF збережено: {path}")
+else:
+    typer_cli = None
+
+
+if __name__ == "__main__":
+    run_repl()
